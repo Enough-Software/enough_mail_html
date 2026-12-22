@@ -15,10 +15,11 @@ class ImageTransformer extends DomTransformer {
   void process(
     Document document,
     MimeMessage message,
-    TransformConfiguration configuration,
-  ) {
+    TransformConfiguration configuration, {
+    Map<String, Node>? inlineImagePositions,
+  }) {
     final imageElements = document.getElementsByTagName('img');
-    final usedContentIds = <String>[];
+    final usedParts = <MimePart>{};
     for (final imageElement in imageElements) {
       final src = imageElement.attributes['src'];
       if (src != null) {
@@ -29,10 +30,13 @@ class ImageTransformer extends DomTransformer {
           }
           final part = message.getPartWithContentId(cid);
           if (part != null) {
-            usedContentIds.add(cid);
+            usedParts.add(part);
             final contentType = part.getHeaderContentType()!;
-            final data =
-                toImageData(part, contentType.mediaType, configuration);
+            final data = toImageData(
+              part,
+              contentType.mediaType,
+              configuration,
+            );
             imageElement.attributes['src'] = data;
             final maxImageWidth = configuration.maxImageWidth;
             if (maxImageWidth != null &&
@@ -43,8 +47,9 @@ class ImageTransformer extends DomTransformer {
               if (width != null && width > maxImageWidth && height != null) {
                 final factor = maxImageWidth / width;
                 imageElement.attributes['width'] = maxImageWidth.toString();
-                imageElement.attributes['height'] =
-                    (height * factor).floor().toString();
+                imageElement.attributes['height'] = (height * factor)
+                    .floor()
+                    .toString();
                 final styleAttribute = imageElement.attributes['style'];
                 if (styleAttribute != null &&
                     styleAttribute.contains('width')) {
@@ -53,8 +58,9 @@ class ImageTransformer extends DomTransformer {
               }
             }
             if (imageElement.parent?.localName != 'a') {
-              final linkCid =
-                  Uri.encodeComponent(cid.substring(1, cid.length - 1));
+              final linkCid = Uri.encodeComponent(
+                cid.substring(1, cid.length - 1),
+              );
               final anchor = Element.html('<a href="cid://$linkCid"></a>')
                 ..append(Element.html(imageElement.outerHtml));
               imageElement.replaceWith(anchor);
@@ -77,27 +83,34 @@ class ImageTransformer extends DomTransformer {
         imageElement.attributes['style'] = '$style max-width: 100%;';
       }
     }
-    // integrate other inline images:
-    final inlineInfos =
-        message.findContentInfo(disposition: ContentDisposition.inline);
-
+    // Unreferenced images in mixed messages have explicit MIME positions.
+    // Other messages keep the existing fallback of appending to the body.
+    final inlineInfos = message.findContentInfo(
+      disposition: ContentDisposition.inline,
+    );
     for (final info in inlineInfos) {
-      //TODO inline elements should be added at their respective positions
-      //and not necessary below the text
-      if (info.isImage) {
-        final cid = info.cid;
-        if (cid == null || !usedContentIds.contains(cid)) {
-          final part = message.getPart(info.fetchId);
-          if (part != null) {
-            final data = toImageData(part, info.mediaType, configuration);
-            final imageElement = Element.html(
-              '<a href="fetch://${info.fetchId}">'
-              '<img src="$data" alt="${info.fileName}" />'
-              '</a>',
-            );
-            document.body?.append(imageElement);
-          }
-        }
+      final position = inlineImagePositions?[info.fetchId];
+      if (!info.isImage ||
+          (inlineImagePositions != null && position?.parentNode == null)) {
+        continue;
+      }
+      final part = info.fetchId.isEmpty
+          ? message
+          : message.getPart(info.fetchId);
+      if (part == null || usedParts.contains(part)) {
+        continue;
+      }
+      final data = toImageData(part, info.mediaType, configuration);
+      final image = Element.tag('img')
+        ..attributes['src'] = data
+        ..attributes['alt'] = '${info.fileName}';
+      final anchor = Element.tag('a')
+        ..attributes['href'] = 'fetch://${info.fetchId}'
+        ..append(image);
+      if (position == null) {
+        document.body?.append(anchor);
+      } else {
+        position.replaceWith(anchor);
       }
     }
   }
@@ -113,8 +126,10 @@ class ImageTransformer extends DomTransformer {
     if (configuration.maxImageWidth != null && binary.length > 64 * 1024) {
       final image = img.decodeImage(binary)!;
       if (image.width > configuration.maxImageWidth!) {
-        final resized =
-            img.copyResize(image, width: configuration.maxImageWidth);
+        final resized = img.copyResize(
+          image,
+          width: configuration.maxImageWidth,
+        );
         final reducedBinary = img.encodePng(resized);
         // print(
         //     'reduced from ${binary.length} to ${reducedBinary.length}  / ${reducedBinary.length / binary.length}');

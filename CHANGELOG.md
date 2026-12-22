@@ -1,3 +1,6 @@
+## 3.0.0
+- Render text and unreferenced inline images in MIME order in `multipart/mixed` messages. Images referenced by HTML stay where they’re referenced without being duplicated.
+
 ## 2.0.2
 - Update dependencies
 

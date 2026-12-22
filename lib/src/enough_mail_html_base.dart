@@ -183,6 +183,9 @@ abstract class DomTransformer {
   }
 }
 
+// An ordered text or inline image leaf of a multipart/mixed message.
+typedef _MixedPart = ({String fetchId, String? text, bool isHtml});
+
 /// Transforms MIME messages
 class MimeMessageTransformer {
   /// Creates a new mime message transformer
@@ -202,13 +205,38 @@ class MimeMessageTransformer {
 
   /// Transforms the DOM [document] of the given [message].
   void transformDocument(Document document, MimeMessage message) {
+    _transformDocument(document, message);
+  }
+
+  void _transformDocument(
+    Document document,
+    MimeMessage message, {
+    Map<String, Node>? inlineImagePositions,
+  }) {
     for (final domTransformer in configuration.domTransformers) {
-      domTransformer.process(document, message, configuration);
+      if (domTransformer is ImageTransformer && inlineImagePositions != null) {
+        domTransformer.process(
+          document,
+          message,
+          configuration,
+          inlineImagePositions: inlineImagePositions,
+        );
+      } else {
+        domTransformer.process(document, message, configuration);
+      }
+    }
+    for (final position in inlineImagePositions?.values ?? const <Node>[]) {
+      position.remove();
     }
   }
 
   /// Transforms the DOM or plain text of the given [message].
   Document toDocument(MimeMessage message) {
+    if (message.mediaType.sub == MediaSubtype.multipartMixed &&
+        message.parts?.isNotEmpty == true) {
+      return _mixedDocument(message);
+    }
+
     var html = configuration.preferPlainText
         ? null
         : message.decodeTextHtmlPart();
@@ -232,23 +260,165 @@ class MimeMessageTransformer {
       } else {
         textPart = transformPlainText(textPart, message);
       }
-      html = configuration.plainTextHtmlTemplate.replaceFirst(
-        '{text}',
-        textPart,
-      );
-    } else if (configuration.enableDarkMode) {
-      // hack to remove any white bgcolor values:
-      html = html.replaceAll('bgcolor="#FFFFFF"', '');
-      html = html.replaceAll('bgcolor="#ffffff"', '');
+      html = _wrapPlainText(textPart);
+    } else {
+      html = _prepareHtml(html);
     }
     final document = parse(html);
-    // if (configuration.blockExternalImages) {
-    //   blockExternalImageProcessor.process(document, this);
-    // }
     transformDocument(document, message);
-    //TODO integrate other inline parts
-
     return document;
+  }
+
+  String _wrapPlainText(String text) =>
+      configuration.plainTextHtmlTemplate.replaceFirst('{text}', text);
+
+  String _prepareHtml(String html) => configuration.enableDarkMode
+      ? html
+            .replaceAll('bgcolor="#FFFFFF"', '')
+            .replaceAll('bgcolor="#ffffff"', '')
+      : html;
+
+  Document _mixedDocument(MimeMessage message) {
+    final inlineImages = {
+      for (final info in message.findContentInfo(
+        disposition: ContentDisposition.inline,
+      ))
+        if (info.isImage) info.fetchId,
+    };
+    final parts = _mixedParts(message, '', inlineImages).toList();
+    final positions = <String, Node>{};
+    final bodyNodes = <Node>[];
+    final htmlDocuments = <Document>[];
+    Document? plainDocument;
+    for (final part in parts) {
+      final text = part.text;
+      if (text == null) {
+        // Defer insertion until the image transformer has seen every CID
+        // reference, including those in later MIME parts.
+        final position = Comment('inline image');
+        positions[part.fetchId] = position;
+        bodyNodes.add(position);
+        continue;
+      }
+      final useHtml = part.isHtml && !configuration.preferPlainText;
+      final Document partDocument;
+      if (useHtml) {
+        partDocument = parse(_prepareHtml(text));
+        if (partDocument.body != null) {
+          htmlDocuments.add(partDocument);
+        }
+      } else {
+        final plainText = part.isHtml
+            ? HtmlToPlainTextConverter.convert(
+                parse(text).body?.innerHtml ?? '',
+              )
+            : text;
+        partDocument = parse(
+          _wrapPlainText(transformPlainText(plainText, message)),
+        );
+        if (partDocument.body != null) {
+          plainDocument ??= partDocument;
+        }
+      }
+      final body = partDocument.body;
+      if (body != null) {
+        bodyNodes.addAll(body.nodes);
+      }
+    }
+
+    // Keep an HTML part's head and body attributes when possible, but put all
+    // body nodes (including image positions) back in MIME order.
+    final document =
+        htmlDocuments.firstOrNull ??
+        plainDocument ??
+        parse(
+          _wrapPlainText(parts.isEmpty ? configuration.emptyMessageText : ''),
+        );
+    for (final other in htmlDocuments.skip(1)) {
+      document.head!.nodes.addAll(other.head!.nodes.toList());
+    }
+    if (parts.isNotEmpty) {
+      final body = document.body;
+      if (htmlDocuments.isNotEmpty || plainDocument != null) {
+        body?.nodes.clear();
+      }
+      body?.nodes.addAll(bodyNodes);
+    }
+    _transformDocument(document, message, inlineImagePositions: positions);
+    return document;
+  }
+
+  Iterable<_MixedPart> _mixedParts(
+    MimePart part,
+    String fetchId,
+    Set<String> inlineImages,
+  ) sync* {
+    final mediaType = part.mediaType;
+    if (mediaType.isMessage ||
+        part.getHeaderContentDisposition()?.disposition ==
+            ContentDisposition.attachment) {
+      return;
+    }
+    final subtype = mediaType.sub;
+    if (subtype == MediaSubtype.textPlain || subtype == MediaSubtype.textHtml) {
+      final text = part.decodeContentText();
+      if (text != null) {
+        yield (
+          fetchId: fetchId,
+          text: text,
+          isHtml: subtype == MediaSubtype.textHtml,
+        );
+      }
+    } else if (inlineImages.contains(fetchId)) {
+      yield (fetchId: fetchId, text: null, isHtml: false);
+    } else if (mediaType.isMultipart) {
+      final children = part.parts ?? const <MimePart>[];
+      Iterable<_MixedPart> branch(int index) => _mixedParts(
+        children[index],
+        fetchId.isEmpty ? '${index + 1}' : '$fetchId.${index + 1}',
+        inlineImages,
+      );
+      if (subtype == MediaSubtype.multipartAlternative) {
+        final preferHtml = !configuration.preferPlainText;
+        List<_MixedPart>? fallback;
+        for (var index = 0; index < children.length; index++) {
+          final alternative = branch(index).toList();
+          final textParts = alternative.where((piece) => piece.text != null);
+          if (textParts.any((piece) => piece.isHtml == preferHtml)) {
+            yield* alternative;
+            return;
+          }
+          if (alternative.isNotEmpty &&
+              (fallback == null ||
+                  (textParts.isNotEmpty &&
+                      fallback.every((piece) => piece.text == null)))) {
+            fallback = alternative;
+          }
+        }
+        yield* fallback ?? const <_MixedPart>[];
+      } else if (subtype == MediaSubtype.multipartRelated &&
+          children.isNotEmpty) {
+        final start = part.getHeaderContentType()?.parameters['start'];
+        final root = start == null
+            ? 0
+            : children.indexWhere(
+                (child) => child.getHeaderValue('Content-ID') == start,
+              );
+        final rootIndex = root < 0 ? 0 : root;
+        yield* branch(rootIndex);
+        // Related resources are not independent text bodies. Keep the existing
+        // fallback of displaying unreferenced inline images after their body.
+        for (var index = 0; index < children.length; index++) {
+          if (index != rootIndex) {
+            yield* branch(index).where((piece) => piece.text == null);
+          }
+        }
+      } else {
+        for (var index = 0; index < children.length; index++) {
+          yield* branch(index);
+        }
+      }
+    }
   }
 
   /// Retrieves the outer HTML of the message after transformation
