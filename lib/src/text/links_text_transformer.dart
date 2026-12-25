@@ -14,7 +14,9 @@ class LinksTextTransformer extends TextTransformer {
   // /It also matches a space at the beginning and a dot at the end,
   /// so this is filtered out manually in the found matches
   static final RegExp linkRegEx = RegExp(
-      r'(([a-z]{3,6}:\/\/)|(^|\s))([a-zA-Z0-9\-]+\.)+[a-z]{2,13}([\?\/]+[\.\?\=\&\%\/\w\+\-]*)?');
+      r'(([a-z]{3,6}:\/\/)|(^|\s))([a-zA-Z0-9\-]+\.)+[a-z]{2,13}(:\d{1,5})?'
+      // Stop before `&lt;` and `&gt;`, which surround links like <https://..>.
+      r'([\?\/#]+((?!&[lg]t;)[\.\?\=\&\%\/\w\+\-#~])*)?');
 
   @override
   String transform(

@@ -254,4 +254,24 @@ Some text here
       expect(transform(input), expected);
     });
   });
+
+  group('Test complete URLs', () {
+    for (final url in [
+      'https://domain.com/page#section',
+      'https://domain.com#top',
+      'http://dev.domain.com:8080/path',
+      'https://domain.com/~user/a_b',
+    ]) {
+      test(url, () {
+        expect(transform('see $url now'), 'see <a href="$url">$url</a> now');
+      });
+    }
+
+    test('URL in angle brackets', () {
+      const url = 'https://domain.com/page';
+
+      expect(transform('see &lt;$url&gt; now'),
+          'see &lt;<a href="$url">$url</a>&gt; now');
+    });
+  });
 }
