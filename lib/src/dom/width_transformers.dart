@@ -8,6 +8,10 @@ class WidthTransformer extends DomTransformer {
   /// Creates a [WidthTransformer]
   const WidthTransformer();
 
+  /// The `width` declaration, but not `max-width`, `border-width` and so on.
+  static final _widthStyle =
+      RegExp(r'(?<=^|;)\s*width\s*:[^;]*;', caseSensitive: false);
+
   @override
   void process(
     Document document,
@@ -53,17 +57,9 @@ class WidthTransformer extends DomTransformer {
     }
     final styleAttribute = element.attributes['style'];
     if (styleAttribute != null) {
-      final widthIndex = styleAttribute.indexOf('width:');
-      if (widthIndex != -1) {
-        final semicolonIndex =
-            styleAttribute.indexOf(';', widthIndex + 'width:'.length);
-        if (semicolonIndex != -1) {
-          final newStyleAttribute = widthIndex == 0
-              ? styleAttribute.substring(semicolonIndex + 1)
-              : styleAttribute.substring(0, widthIndex) +
-                  styleAttribute.substring(semicolonIndex + 1);
-          element.attributes['style'] = newStyleAttribute;
-        }
+      final newStyleAttribute = styleAttribute.replaceFirst(_widthStyle, '');
+      if (newStyleAttribute != styleAttribute) {
+        element.attributes['style'] = newStyleAttribute;
       }
     }
     for (final element in element.children) {

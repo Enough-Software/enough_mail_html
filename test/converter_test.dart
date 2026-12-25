@@ -1,4 +1,7 @@
+import 'package:enough_mail/enough_mail.dart';
 import 'package:enough_mail_html/enough_mail_html.dart';
+import 'package:enough_mail_html/src/dom/width_transformers.dart';
+import 'package:html/parser.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -123,5 +126,27 @@ Remember:
  2. Be compassionate
 ''');
     });
+  });
+
+  test('only removes the width style, not properties ending in width', () {
+    final message = MessageBuilder.buildSimpleTextMessage(
+      const MailAddress('a', 'a@domain.com'),
+      [const MailAddress('b', 'b@domain.com')],
+      'text',
+    );
+    final document = parse(
+      '<div style="max-width:600px;color:red">a</div>'
+      '<div style="border-width:2px; width: 900px;color:red">b</div>',
+    );
+
+    const WidthTransformer().process(
+      document,
+      message,
+      TransformConfiguration.standardConfiguration,
+    );
+
+    final divs = document.getElementsByTagName('div');
+    expect(divs[0].attributes['style'], 'max-width:600px;color:red');
+    expect(divs[1].attributes['style'], 'border-width:2px;color:red');
   });
 }
