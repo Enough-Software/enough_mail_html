@@ -65,6 +65,14 @@ class StyleTextDomTransformer extends DomTransformer {
 
 ```
 
+## Rendering untrusted email
+
+The default transformations remove scripts, inline event handlers, `javascript:`
+URLs in common URL attributes, and active elements such as iframes and forms.
+This is not a full HTML sanitizer. Keep JavaScript disabled when displaying
+untrusted email in a WebView. Custom transformers can change or bypass these
+filters.
+
 ## Installation
 Add this dependency your `pubspec.yaml` file:
 
