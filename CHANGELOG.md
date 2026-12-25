@@ -3,7 +3,7 @@
 - Bugfix: Fix truncated or malformed links when converting plain-text emails to HTML ([#9](https://github.com/Enough-Software/enough_mail_html/pull/9)).
 - Bugfix: Preserve CSS properties such as `max-width` and `border-width` when removing inline `width` declarations ([#10](https://github.com/Enough-Software/enough_mail_html/pull/10)).
 
-Thanks to [Saiyam Verma (@Vermasaiyam)](https://github.com/Vermasaiyam) for the fixes and secruity report.
+Thanks to [Saiyam Verma (@Vermasaiyam)](https://github.com/Vermasaiyam) for the fixes and security report.
 
 ## 3.0.0
 - Update the `enough_mail` dependency to `^3.0.2`.
