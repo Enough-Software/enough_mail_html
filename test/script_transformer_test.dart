@@ -33,6 +33,17 @@ void main() {
     );
   });
 
+  test('removes load handlers from inline SVG while preserving markup', () {
+    final document = renderEmail('''
+<svg onload="" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3"/></svg>
+''');
+
+    final svg = document.querySelector('svg')!;
+    expect(svg.attributes, isNot(contains('onload')));
+    expect(svg.attributes['viewBox'], '0 0 10 10');
+    expect(svg.querySelector('circle'), isNotNull);
+  });
+
   test('removes JavaScript URL attributes without removing their elements', () {
     final document = renderEmail('''
 <a id="link" href="javascript:">link</a>
@@ -59,6 +70,7 @@ void main() {
 <script></script>
 <p>Before</p>
 <iframe src="about:blank"></iframe>
+<iframe srcdoc="&lt;p&gt;Nested document&lt;/p&gt;"></iframe>
 <object></object>
 <embed>
 <form><input></form>
@@ -74,6 +86,27 @@ void main() {
       'After',
     ]);
   });
+
+  test(
+    'places the active-content policy before sender-provided head content',
+    () {
+      final document = renderEmail('''
+<html><head><title>Invoice</title></head><body><p>Invoice</p></body></html>
+''');
+
+      final policy = document.head!.children.first;
+      expect(policy.localName, 'meta');
+      expect(policy.attributes['http-equiv'], 'Content-Security-Policy');
+      expect(policy.attributes['content']!.split('; '), [
+        "script-src 'none'",
+        "object-src 'none'",
+        "frame-src 'none'",
+        "form-action 'none'",
+      ]);
+      expect(document.querySelector('title')!.text, 'Invoice');
+      expect(document.querySelector('p')!.text, 'Invoice');
+    },
+  );
 
   test('preserves ordinary URLs and formatting in email', () {
     final document = renderEmail('''

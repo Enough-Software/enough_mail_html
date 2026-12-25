@@ -145,6 +145,7 @@ class TransformConfiguration {
   /// The list of default DOM transformers
   static const List<DomTransformer> standardDomTransformers = [
     ViewPortTransformer(),
+    ContentSecurityPolicyTransformer(),
     RemoveScriptTransformer(),
     ImageTransformer(),
     EnsureRelationNoreferrerTransformer(),

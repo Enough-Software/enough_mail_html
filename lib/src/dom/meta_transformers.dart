@@ -3,6 +3,32 @@ import 'package:html/dom.dart';
 
 import '../enough_mail_html_base.dart';
 
+/// Adds a restrictive policy for active content in full HTML documents.
+class ContentSecurityPolicyTransformer extends DomTransformer {
+  /// Creates a transformer that adds a content security policy.
+  const ContentSecurityPolicyTransformer();
+
+  @override
+  void process(
+    Document document,
+    MimeMessage message,
+    TransformConfiguration configuration,
+  ) {
+    ensureDocumentHeadIsAvailable(document);
+    // A meta CSP applies only after the browser encounters it. Put it before
+    // any sender-supplied head content. Leave styles and images unrestricted
+    // by this policy so existing rendering and image settings still apply.
+    document.head?.nodes.insert(
+      0,
+      Element.tag('meta')
+        ..attributes['http-equiv'] = 'Content-Security-Policy'
+        ..attributes['content'] =
+            "script-src 'none'; object-src 'none'; "
+            "frame-src 'none'; form-action 'none'",
+    );
+  }
+}
+
 /// Converts HTML meta definitions
 class ViewPortTransformer extends DomTransformer {
   /// Creates a new transformer

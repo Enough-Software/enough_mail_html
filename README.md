@@ -69,9 +69,11 @@ class StyleTextDomTransformer extends DomTransformer {
 
 The default transformations remove scripts, inline event handlers, `javascript:`
 URLs in common URL attributes, and active elements such as iframes and forms.
-This is not a full HTML sanitizer. Keep JavaScript disabled when displaying
-untrusted email in a WebView. Custom transformers can change or bypass these
-filters.
+Full HTML documents also include a Content Security Policy that blocks scripts,
+embedded frames and objects, and form submissions in browsers that enforce it.
+The policy is not included in body-only HTML output. This is not a full HTML
+sanitizer; keep JavaScript disabled when displaying untrusted email in a
+WebView. Custom transformers can change or bypass these protections.
 
 ## Installation
 Add this dependency your `pubspec.yaml` file:
