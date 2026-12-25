@@ -16,15 +16,18 @@ class ContentSecurityPolicyTransformer extends DomTransformer {
   ) {
     ensureDocumentHeadIsAvailable(document);
     // A meta CSP applies only after the browser encounters it. Put it before
-    // any sender-supplied head content. Leave styles and images unrestricted
-    // by this policy so existing rendering and image settings still apply.
+    // any sender-supplied head content. An image source policy also covers
+    // images loaded through CSS, without having to rewrite email styles.
+    final imagePolicy = configuration.blockExternalImages
+        ? '; img-src data:'
+        : '';
     document.head?.nodes.insert(
       0,
       Element.tag('meta')
         ..attributes['http-equiv'] = 'Content-Security-Policy'
         ..attributes['content'] =
             "script-src 'none'; object-src 'none'; "
-            "frame-src 'none'; form-action 'none'",
+            "frame-src 'none'; form-action 'none'$imagePolicy",
     );
   }
 }

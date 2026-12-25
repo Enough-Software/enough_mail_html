@@ -65,6 +65,14 @@ void main() {
     );
   });
 
+  test('strips data navigation links without removing link text', () {
+    final document = renderEmail('<a href="data:text/plain,invoice">link</a>');
+
+    final link = document.querySelector('a')!;
+    expect(link.attributes, isNot(contains('href')));
+    expect(link.text, 'link');
+  });
+
   test('drops active elements while preserving adjacent message content', () {
     final document = renderEmail('''
 <script></script>

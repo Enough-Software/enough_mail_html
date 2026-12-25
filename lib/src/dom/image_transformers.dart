@@ -11,6 +11,8 @@ class ImageTransformer extends DomTransformer {
   /// Creates a new image transformer
   const ImageTransformer();
 
+  static final _embeddedImage = RegExp(r'^data:image/', caseSensitive: false);
+
   @override
   void process(
     Document document,
@@ -18,6 +20,9 @@ class ImageTransformer extends DomTransformer {
     TransformConfiguration configuration, {
     Map<String, Node>? inlineImagePositions,
   }) {
+    if (configuration.blockExternalImages) {
+      _blockExternalImageAttributes(document);
+    }
     final imageElements = document.getElementsByTagName('img');
     final usedParts = <MimePart>{};
     for (final imageElement in imageElements) {
@@ -65,15 +70,17 @@ class ImageTransformer extends DomTransformer {
                 ..append(Element.html(imageElement.outerHtml));
               imageElement.replaceWith(anchor);
             }
-          }
-        } else if (src.startsWith('http')) {
-          if (configuration.blockExternalImages) {
+          } else if (configuration.blockExternalImages) {
             imageElement.attributes.remove('src');
-          } else if (src.startsWith('http:')) {
-            // always at least enforce HTTPS images:
-            final url = src.substring('http:'.length);
-            imageElement.attributes['src'] = 'https:$url';
           }
+        } else if (configuration.blockExternalImages) {
+          if (!_embeddedImage.hasMatch(src)) {
+            imageElement.attributes.remove('src');
+          }
+        } else if (src.startsWith('http:')) {
+          // always at least enforce HTTPS images:
+          final url = src.substring('http:'.length);
+          imageElement.attributes['src'] = 'https:$url';
         }
       } // src != null
       final style = imageElement.attributes['style'];
@@ -111,6 +118,26 @@ class ImageTransformer extends DomTransformer {
         document.body?.append(anchor);
       } else {
         position.replaceWith(anchor);
+      }
+    }
+  }
+
+  static void _blockExternalImageAttributes(Document document) {
+    for (final element in document.querySelectorAll(
+      'img[srcset], source[srcset], video[poster], '
+      '[background], input[type=image]',
+    )) {
+      // Drop the whole candidate list, leaving any embedded img[src] fallback.
+      element.attributes.remove('srcset');
+      for (final name in [
+        'poster',
+        'background',
+        if (element.localName == 'input') 'src',
+      ]) {
+        final value = element.attributes[name];
+        if (value != null && !_embeddedImage.hasMatch(value)) {
+          element.attributes.remove(name);
+        }
       }
     }
   }

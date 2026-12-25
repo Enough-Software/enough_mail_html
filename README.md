@@ -75,6 +75,13 @@ The policy is not included in body-only HTML output. This is not a full HTML
 sanitizer; keep JavaScript disabled when displaying untrusted email in a
 WebView. Custom transformers can change or bypass these protections.
 
+With `blockExternalImages: true`, the renderer removes external image source
+attributes, including responsive image candidates and video posters. In full
+HTML output, the policy also blocks external CSS image loads while allowing
+embedded images. If you embed body-only HTML, apply an equivalent
+`img-src data:` policy in the host document; the fragment cannot enforce it.
+Image blocking is not a general block on network requests.
+
 ## Installation
 Add this dependency your `pubspec.yaml` file:
 

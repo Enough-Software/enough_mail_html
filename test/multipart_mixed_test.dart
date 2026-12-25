@@ -117,7 +117,7 @@ void main() {
         _plain('Closing'),
       ]);
 
-      final document = message.transformToDocument();
+      final document = message.transformToDocument(blockExternalImages: true);
       expect(_bodyOrder(document), [
         'Opening',
         'Before reference',

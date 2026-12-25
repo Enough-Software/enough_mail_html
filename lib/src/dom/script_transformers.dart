@@ -41,6 +41,11 @@ class RemoveScriptTransformer extends DomTransformer {
     r'^[\x00-\x20]*javascript:',
     caseSensitive: false,
   );
+  static final _dataScheme = RegExp(
+    r'^[\x00-\x20]*data:',
+    caseSensitive: false,
+  );
+
   @override
   void process(
     Document document,
@@ -54,12 +59,19 @@ class RemoveScriptTransformer extends DomTransformer {
       }
       element.attributes.removeWhere((key, value) {
         final name = key.toString().toLowerCase();
-        return name.startsWith('on') ||
-            (_urlAttributes.contains(name) &&
-                // Browsers discard ASCII tabs and newlines when parsing URLs.
-                _javascriptScheme.hasMatch(
-                  value.replaceAll(_urlWhitespace, ''),
-                ));
+        if (name.startsWith('on') || name == 'srcdoc') {
+          return true;
+        }
+        if (!_urlAttributes.contains(name)) {
+          return false;
+        }
+        // Browsers discard ASCII tabs and newlines when parsing URLs.
+        final url = value.replaceAll(_urlWhitespace, '');
+        // Block links to data documents without breaking embedded images.
+        return _javascriptScheme.hasMatch(url) ||
+            ((element.localName == 'a' || element.localName == 'area') &&
+                (name == 'href' || name == 'xlink:href') &&
+                _dataScheme.hasMatch(url));
       });
     }
   }
