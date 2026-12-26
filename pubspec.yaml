@@ -1,6 +1,6 @@
 name: enough_mail_html
 description: Generate HTML from an email mime message and creates plain text from HTML. Eases handling of `MimeMessage` in the `enough_mail` package.
-version: 3.0.1
+version: 3.0.2
 homepage: https://github.com/Enough-Software/enough_mail_html
 topics:
   - email

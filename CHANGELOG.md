@@ -1,3 +1,10 @@
+## 3.0.2
+- Security: Add a Content Security Policy to full HTML output that blocks scripts, frames, objects, and form submissions. Also strip `srcdoc` attributes and `data:` navigation links while preserving embedded `data:` images.
+- Privacy: When `blockExternalImages` is enabled, remove external image sources, `srcset` candidates, and external video posters. The policy also blocks external CSS image loads in full HTML output while allowing embedded images.
+- Security: Remove SVG `<animate>` and `<set>` elements from full and body-only HTML output to prevent them from changing link targets after filtering.
+
+Thanks to [@kta1kri](https://github.com/kta1kri) for reporting the script execution and external image issues, and to [Saiyam Verma (@Vermasaiyam)](https://github.com/Vermasaiyam) for reporting the SVG issue.
+
 ## 3.0.1
 - Security: Strip inline event handlers, `javascript:` URLs in common URL attributes, and active elements such as iframes and forms from rendered email by default.
 - Bugfix: Fix truncated or malformed links when converting plain-text emails to HTML ([#9](https://github.com/Enough-Software/enough_mail_html/pull/9)).
