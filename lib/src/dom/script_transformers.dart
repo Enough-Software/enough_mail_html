@@ -11,6 +11,9 @@ class RemoveScriptTransformer extends DomTransformer {
   const RemoveScriptTransformer();
 
   static const _blockedElements = {
+    // SVG animation can change attributes after the DOM has been filtered.
+    'animate',
+    'set',
     'applet',
     'embed',
     'form',

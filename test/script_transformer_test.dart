@@ -3,12 +3,15 @@ import 'package:enough_mail_html/enough_mail_html.dart';
 import 'package:html/dom.dart';
 import 'package:test/test.dart';
 
-Document renderEmail(String html) {
+Document renderEmail(String html) =>
+    Document.html(_buildEmail(html).transformToHtml());
+
+MimeMessage _buildEmail(String html) {
   final builder = MessageBuilder.prepareMultipartAlternativeMessage(
     plainText: 'fallback',
     htmlText: html,
   )..from = [const MailAddress('Sender', 'sender@example.com')];
-  return Document.html(builder.buildMimeMessage().transformToHtml());
+  return builder.buildMimeMessage();
 }
 
 void main() {
@@ -42,6 +45,29 @@ void main() {
     expect(svg.attributes, isNot(contains('onload')));
     expect(svg.attributes['viewBox'], '0 0 10 10');
     expect(svg.querySelector('circle'), isNotNull);
+  });
+
+  test('drops SVG animate and set in full and body-only HTML', () {
+    final message = _buildEmail('''
+<svg viewBox="0 0 10 10">
+  <a href="https://example.com">
+    <circle cx="5" cy="5" r="3">
+      <animate attributeName="opacity" values="0;1" dur="1s"/>
+      <set attributeName="fill" to="blue"/>
+    </circle>
+  </a>
+</svg>
+''');
+
+    for (final html in [
+      message.transformToHtml(),
+      message.transformToBodyInnerHtml(),
+    ]) {
+      final svg = Document.html(html).querySelector('svg')!;
+      expect(svg.querySelectorAll('animate, set'), isEmpty);
+      expect(svg.querySelector('circle')!.attributes['r'], '3');
+      expect(svg.querySelector('a')!.attributes['href'], 'https://example.com');
+    }
   });
 
   test('removes JavaScript URL attributes without removing their elements', () {
